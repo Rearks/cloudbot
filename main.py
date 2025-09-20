@@ -54,17 +54,32 @@ base_instruction = (
     "Используй короткое тире - вместо длинного —. "
 )
 
+# глобальные переменные для отслеживания "настроения"
+current_schema = random.choice(list(schemas.keys()))
+schema_lifetime = random.randint(3, 6)  # сколько сообщений схема будет активна
+schema_counter = 0
+
 def get_system_prompt(user_message):
     """Выбирает системный промт в зависимости от содержания сообщения"""
+    global current_schema, schema_lifetime, schema_counter
+
     message_lower = user_message.lower()
 
-    # Ключевые слова для особого стиля
+    # особые ключевые слова
     if any(word in message_lower for word in ['рецепт', 'кружка', 'кроссовки', 'свиные крылышки']):
         return ("Над тобой шутят, не отвечай серьезно, пошути в ответ, максимум 1-2 предложения. "
                 "Не давай никаких рецептов.")
 
-    # В остальных случаях добавляем случайную схему
-    schema_instruction = random.choice(list(schemas.values()))
+    # увеличиваем счётчик сообщений в текущей схеме
+    schema_counter += 1
+
+    # если "срок жизни" схемы истёк → меняем схему
+    if schema_counter >= schema_lifetime:
+        current_schema = random.choice(list(schemas.keys()))
+        schema_lifetime = random.randint(3, 6)  # новая схема живёт 3–6 сообщений
+        schema_counter = 0
+
+    schema_instruction = schemas[current_schema]
     return base_instruction + " " + schema_instruction
 
 
