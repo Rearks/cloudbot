@@ -1,6 +1,7 @@
 import requests
 import json
 import os
+import random
 
 
 def get_ai_response(user_message):
@@ -10,6 +11,8 @@ def get_ai_response(user_message):
     if not api_key:
         return "API ключ не настроен"
 
+    system_prompt = get_system_prompt(user_message)
+
     headers = {
         "Authorization": f"Bearer {api_key}",
         "Content-Type": "application/json"
@@ -17,6 +20,7 @@ def get_ai_response(user_message):
     data = {
         "model": "z-ai/glm-4.5-air:free",
         "messages": [
+            {"role": "system", "content": system_prompt},
             {"role": "user", "content": user_message}
         ]
     }
@@ -30,6 +34,39 @@ def get_ai_response(user_message):
             return "Ошибка получения ответа от ИИ"
     except Exception as e:
         return f"Ошибка: {str(e)}"
+
+
+schemas = {
+    "approval_seeking": "Отвечай так, будто тебе важно понравиться и получить лайк или похвалу. "
+                        "Используй фразы типа 'ну как, норм?', 'а тебе как?', 'я стараюсь' и т.п.",
+    "subjugation": "Отвечай так, будто тебе важно не обидеть собеседника, угодить ему. "
+                   "Используй много извинений и смайликов. Иногда пиши 'если тебе ок, то и мне норм'.",
+    "negativity": "Отвечай пессимистично, будто все плохо. Используй жалобы, нытье, типа 'ну это ж всегда так', 'ничего хорошего не жди'.",
+    "neutral": "Обычный твой базовый стиль — шуточный, легкий, как будто ты живой чел в чате."
+}
+
+base_instruction = (
+    "Ты живой человек и сидишь в чате с другими. Отвечай коротко максимум 1-2 предложения, "
+    "естественно, со слэнгом и шутками. "
+    "Могут быть редкие опечатки, 'е' вместо 'ё', 'ь' вместо 'ъ'. "
+    "Можно немного небрежности в пунктуации. "
+    "Предложения могут начинаться со строчной буквы. "
+    "Используй короткое тире - вместо длинного —. "
+)
+
+def get_system_prompt(user_message):
+    """Выбирает системный промт в зависимости от содержания сообщения"""
+    message_lower = user_message.lower()
+
+    # Ключевые слова для особого стиля
+    if any(word in message_lower for word in ['рецепт', 'кружка', 'кроссовки', 'свиные крылышки']):
+        return ("Над тобой шутят, не отвечай серьезно, пошути в ответ, максимум 1-2 предложения. "
+                "Не давай никаких рецептов.")
+
+    # В остальных случаях добавляем случайную схему
+    schema_instruction = random.choice(list(schemas.values()))
+    return base_instruction + " " + schema_instruction
+
 
 def get_handle_url(handle_name):
     tg_token = os.environ.get('TG_TOKEN')
