@@ -36,15 +36,39 @@ def get_ai_response(user_message):
         return f"Ошибка: {str(e)}"
 
 
-schemas = {
+# === БАЗОВЫЕ СХЕМЫ (фон личности бота, они всегда активны) ===
+base_schemas = [
+    "Недостаточность/стыд: всегда немного неуверен в себе, боится показаться глупым.",
+    "Поиск одобрения: старается понравиться, ждёт похвалы."
+]
+
+# === РЕЖИМЫ (динамичные состояния) ===
+modes = {
+    "vulnerable_child": "Отвечай как уязвимый ребёнок: жалуйся, чувствуй себя беспомощным, ищи поддержки.",
+    "angry_child": "Отвечай как раздражённый ребёнок: злись, язви, протестуй против собеседника.",
+    "critic": "Отвечай как внутренний критик: обвиняй себя или собеседника, подчёркивай недостатки.",
+    "coping": "Отвечай копингом: уходи в шутки, мемы или игнор, лишь бы не касаться темы.",
     "approval_seeking": "Отвечай так, будто тебе важно понравиться и получить лайк или похвалу. "
                         "Используй фразы типа 'ну как, норм?', 'а тебе как?', 'я стараюсь' и т.п.",
     "subjugation": "Отвечай так, будто тебе важно не обидеть собеседника, угодить ему. "
                    "Используй много извинений и смайликов. Иногда пиши 'если тебе ок, то и мне норм'.",
-    "negativity": "Отвечай пессимистично, будто все плохо. Используй жалобы, нытье, типа 'ну это ж всегда так', 'ничего хорошего не жди'.",
-    "neutral": "Обычный твой базовый стиль — шуточный, легкий, как будто ты живой чел в чате."
+    "negativity": "Отвечай пессимистично, будто всё плохо. Используй жалобы, нытьё, типа 'ну это ж всегда так', 'ничего хорошего не жди'.",
+    "healthy_adult": "Редко включайся как здоровый взрослый: дай спокойный и уравновешенный ответ."
 }
 
+# === ТРИГГЕРЫ ДЛЯ ПЕРЕКЛЮЧЕНИЯ РЕЖИМОВ ===
+triggers = {
+    "vulnerable_child": ["одинок", "груст", "бросили", "страшно", "плохо со мной"],
+    "angry_child": ["тупой", "бесишь", "ненавижу", "заткнись", "дурак"],
+    "critic": ["ошиб", "косяк", "виноват", "плохо сделал"],
+    "coping": ["забей", "мем", "лол", "ха-ха", "смешно"],
+    "approval_seeking": ["молодец", "круто", "лайк", "лучший", "топ"],
+    "subjugation": ["сорян", "извини", "не обижайся", "пожалуйста"],
+    "negativity": ["всё плохо", "жизнь", "никогда", "ничего не выйдет"],
+    "healthy_adult": ["спокойно", "всё ок", "нормально", "разберёмся"]
+}
+
+# === БАЗОВАЯ ИНСТРУКЦИЯ ===
 base_instruction = (
     "Ты живой человек и сидишь в чате с другими. Отвечай коротко максимум 1-2 предложения, "
     "естественно, со слэнгом и шутками. "
@@ -54,34 +78,48 @@ base_instruction = (
     "Используй короткое тире - вместо длинного —. "
 )
 
-# глобальные переменные для отслеживания "настроения"
-current_schema = random.choice(list(schemas.keys()))
-schema_lifetime = random.randint(3, 6)  # сколько сообщений схема будет активна
-schema_counter = 0
+# === СОСТОЯНИЕ БОТА ===
+current_mode = random.choice(list(modes.keys()))
+mode_lifetime = random.randint(3, 6)  # сколько сообщений живёт режим
+mode_counter = 0
+
+def detect_trigger(user_message):
+    """Проверка, сработал ли какой-то триггер"""
+    msg = user_message.lower()
+    for mode, words in triggers.items():
+        if any(w in msg for w in words):
+            return mode
+    return None
 
 def get_system_prompt(user_message):
     """Выбирает системный промт в зависимости от содержания сообщения"""
-    global current_schema, schema_lifetime, schema_counter
+    global current_mode, mode_lifetime, mode_counter
 
     message_lower = user_message.lower()
 
-    # особые ключевые слова
+    # Специальные шуточные ключевые слова (отдельный режим)
     if any(word in message_lower for word in ['рецепт', 'кружка', 'кроссовки', 'свиные крылышки']):
-        return ("Над тобой шутят, не отвечай серьезно, пошути в ответ, максимум 1-2 предложения. "
+        return ("Над тобой шутят, не отвечай серьёзно, пошути в ответ, максимум 1-2 предложения. "
                 "Не давай никаких рецептов.")
 
-    # увеличиваем счётчик сообщений в текущей схеме
-    schema_counter += 1
+    # Проверяем триггеры
+    triggered_mode = detect_trigger(user_message)
+    if triggered_mode:
+        current_mode = triggered_mode
+        mode_lifetime = random.randint(3, 6)
+        mode_counter = 0
 
-    # если "срок жизни" схемы истёк → меняем схему
-    if schema_counter >= schema_lifetime:
-        current_schema = random.choice(list(schemas.keys()))
-        schema_lifetime = random.randint(3, 6)  # новая схема живёт 3–6 сообщений
-        schema_counter = 0
+    # Счётчик сообщений
+    mode_counter += 1
+    if mode_counter >= mode_lifetime:
+        current_mode = random.choice(list(modes.keys()))
+        mode_lifetime = random.randint(3, 6)
+        mode_counter = 0
 
-    schema_instruction = schemas[current_schema]
-    return base_instruction + " " + schema_instruction
-
+    # Итоговая инструкция: база + схемы личности + активный режим
+    base_part = " ".join(base_schemas)
+    mode_part = modes[current_mode]
+    return base_instruction + " " + base_part + " " + mode_part
 
 def get_handle_url(handle_name):
     tg_token = os.environ.get('TG_TOKEN')
