@@ -3,6 +3,8 @@ import json
 import os
 import random
 
+message_counter = 0
+random_comment_counter = 0
 
 def get_ai_response(user_message):
     openrouter_url = "https://openrouter.ai/api/v1/chat/completions"
@@ -182,11 +184,11 @@ def get_weather_chart():
 
 
 def telegram_webhook(request):
+    global message_counter, random_comment_counter
     """Точка входа для webhook"""
 
     # Получаем данные от Telegram
     update = request.get_json()
-
     if not update:
         return "OK"
 
@@ -197,37 +199,69 @@ def telegram_webhook(request):
 
     text = message.get('text', '')
     chat_id = message.get('chat', {}).get('id')
+    chat_type = message.get('chat', {}).get('type')
 
     if not chat_id:
         return "OK"
+    if chat_type == 'private':
+        handle_private_message(text, chat_id)
+    elif chat_type in ['group', 'supergroup']:
+        handle_group_message(text, chat_id, message)
 
-    # Обработка команд
+def handle_group_message(text, chat_id, message):
+    """Обработка сообщений в группах"""
+    global message_counter, random_comment_counter
+
+    message_counter += 1
+    random_comment_counter += 1
+
+    bot_username = "AlekseiSAbot"  # Ваше имя бота
+
+    # Проверяем, обращаются ли к боту напрямую
+    is_mentioned = f"@{bot_username}" in text
+    is_reply_to_bot = message.get('reply_to_message', {}).get('from', {}).get('username') == bot_username
+
+    if is_mentioned or is_reply_to_bot:
+        # Убираем упоминание из текста
+        clean_text = text.replace(f"@{bot_username}", "").strip()
+        if clean_text:
+            ai_response = get_ai_response(clean_text)
+            send_message(chat_id, ai_response)
+        return
+
+    # Случайные комментарии к чужим сообщениям
+    if 10 <= message_counter <= 30 and random.randint(1, 100) <= 5:  # 5% шанс
+        if text and not text.startswith('/'):
+            comment_prompt = f"Прокомментируй это сообщение коротко и остроумно: '{text}'"
+            ai_response = get_ai_response(comment_prompt)
+            send_message(chat_id, ai_response)
+        message_counter = 0
+
+    # Теории по Honkai Star Rail
+    #if random_comment_counter >= random.randint(50, 100):
+        #theory_prompt = "Придумай короткую интересную теорию по игре Honkai Star Rail и спроси мнение окружающих"
+        #ai_response = get_ai_response(theory_prompt)
+        #send_message(chat_id, ai_response)
+        #random_comment_counter = 0
+
+
+def handle_private_message(text, chat_id):
+    """Обработка личных сообщений (как раньше)"""
     if text == '/weather':
         weather_data = get_weather()
         send_message(chat_id, weather_data)
-
     elif text == '/chart':
         chart_data = get_weather_chart()
         if chart_data:
             send_photo(chat_id, chart_data, "График температуры")
         else:
             send_message(chat_id, "Не удалось создать график")
-
     elif text == '/start':
-        help_text = """
-    Доступные команды:
-    /weather - текущая погода
-    /chart - график температуры
-    """
+        help_text = "Доступные команды:\n/weather - текущая погода\n/chart - график температуры"
         send_message(chat_id, help_text)
-
-    elif text and chat_id and not text.startswith('/'):
+    elif text and not text.startswith('/'):
         ai_response = get_ai_response(text)
         send_message(chat_id, ai_response)
-
-    return "OK"
-
-
 
 
 
