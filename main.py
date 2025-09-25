@@ -205,8 +205,11 @@ def telegram_webhook(request):
         return "OK"
     if chat_type == 'private':
         handle_private_message(text, chat_id)
+        return "OK"
     elif chat_type in ['group', 'supergroup']:
         handle_group_message(text, chat_id, message)
+        return "OK"
+    return "OK"
 
 def handle_group_message(text, chat_id, message):
     """Обработка сообщений в группах"""
@@ -215,7 +218,7 @@ def handle_group_message(text, chat_id, message):
     message_counter += 1
     random_comment_counter += 1
 
-    bot_username = "AlekseiSAbot"  # Ваше имя бота
+    bot_username = "AlekseiSAbot"
 
     # Проверяем, обращаются ли к боту напрямую
     is_mentioned = f"@{bot_username}" in text
@@ -230,7 +233,7 @@ def handle_group_message(text, chat_id, message):
         return
 
     # Случайные комментарии к чужим сообщениям
-    if 10 <= message_counter <= 30 and random.randint(1, 100) <= 5:  # 5% шанс
+    if 10 <= message_counter <= 30 and random.randint(1, 100) <= 5:
         if text and not text.startswith('/'):
             comment_prompt = f"Прокомментируй это сообщение коротко и остроумно: '{text}'"
             ai_response = get_ai_response(comment_prompt)
@@ -246,7 +249,7 @@ def handle_group_message(text, chat_id, message):
 
 
 def handle_private_message(text, chat_id):
-    """Обработка личных сообщений (как раньше)"""
+    """Обработка личных сообщений"""
     if text == '/weather':
         weather_data = get_weather()
         send_message(chat_id, weather_data)
